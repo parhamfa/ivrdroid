@@ -1139,3 +1139,49 @@ returned `ok`.
 A new physical incoming call through a V4.1 menu to `external_call` remains the acceptance gate for
 real hold, dial, merge, conversation recording, exact-leg cleanup, and post-call privacy. Automated
 and deployment verification alone do not close that carrier-dependent test.
+
+## 2026-12-08 Caller lookup: provider report read with a real token
+
+Recorded before the 0.10.7 release, on branch `caller-lookup` on top of server 0.10.6. The line
+provider's call report was read from a development machine with the owner's token, and the
+production host reached the provider (`401` without a token). No number, token or call id is
+recorded here. The deployment, the run of migration `0012` on a copy of the production database
+and the rollback proof belong to the deployment record kept outside the repository.
+
+What the reader in `server/app/caller_lookup_provider.py` relies on, as observed:
+
+- `POST /api/Customize/CustomerCallSearch` answers `200` only with `Authorization: Custom <token>`.
+  A bare token gets `401`; the `Bearer` scheme gets `500` with an empty body.
+- One row per call, not per leg. Every row carries the line in `extension`; `id` is a unique
+  string. Times have no offset and are UTC. Numbers are E.164 with a leading `+`.
+- `fromDate` and `toDate` are both inclusive. Pages count from 1 (page 0 repeats page 1), newest
+  call first, and `limit` is honoured.
+- `totalCount` can exceed the rows returned: one month reported 20 calls and returned 19, and
+  the page that should have held the missing row came back one short. The reader therefore stops
+  on an empty page or once the pages asked for cover `totalCount`, never on a row count.
+- A row either names the caller (`fromNumber` is the caller, `toNumber` the forwarding target) or
+  hides it (`fromNumber` and `toNumber` are both the line). No other field tells the two apart,
+  and no filter of the endpoint returns the caller of a hidden row. History reached back five
+  months.
+
+Matching, run with the product code over the real report and the times of production's forwarded
+calls (read-only from the database): of 96 calls, 49 matched a row that names the caller, 46
+matched a hidden row, and 1 short call fitted no row. None was ambiguous. Every match landed on a
+row whose target was the tablet's SIM. The tablet's ring came 1 to 9 seconds after the row's
+start.
+
+Checks: server `pytest` 221 passed, 1 skipped, with `IVRDROID_TEST_POSTGRES_URL` pointing at a
+disposable PostgreSQL 16. That includes the migration chain to `0012_caller_lookup` and
+`test_caller_lookup_postgres.py`, which drives the scheduled entry point (advisory lock, queueing,
+hidden, retry, matched) on PostgreSQL. Dashboard 109 tests passed with
+`NODE_OPTIONS=--no-experimental-webstorage`, and the build passed. A local preview (SQLite, a
+stand-in provider shaped like the real report, made-up numbers) was walked in a browser: saving
+the settings, a rejected token, the connection test with the token as the portal copies it, the
+counts filling on their own, the tags on Recordings, Calls, call details and Overview, a hidden
+caller staying hidden after "Mark listened", "Retry" picking up a row the stand-in had corrected,
+and a new call resolving without any action.
+
+The rewritten reader was then run against the live service: the connection check passed with the
+token as the portal copies it and with the token alone, a tampered token was reported as
+rejected, and both a five-month report and a window containing the month with the uncounted row
+came back complete.

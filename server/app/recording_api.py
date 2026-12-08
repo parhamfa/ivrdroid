@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
 from .auth import require_admin, require_admin_write, require_device
+from .caller_lookup import LookupContext, load_lookup_context
 from .crypto import mask_phone
 from .database import get_session
 from .models import (
@@ -374,7 +375,12 @@ def complete_recording(
     return _as_upload_response(recording, None)
 
 
-def _recording_response(request: Request, recording: Recording, call: CallRecord) -> RecordingResponse:
+def _recording_response(
+    request: Request,
+    recording: Recording,
+    call: CallRecord,
+    lookup: LookupContext | None = None,
+) -> RecordingResponse:
     caller = request.app.state.cipher.decrypt(call.caller_encrypted) if call.caller_encrypted else None
     operator = (
         request.app.state.cipher.decrypt(recording.operator_encrypted)
@@ -385,6 +391,9 @@ def _recording_response(request: Request, recording: Recording, call: CallRecord
     session = object_session(recording)
     receipt = session.get(ContinuousRecording, recording.id) if session is not None else None
     upload = session.get(RecordingUpload, recording.id) if session is not None else None
+    if lookup is None:
+        # Single-recording routes pass nothing, so every route answers with the same caller.
+        lookup = load_lookup_context(session, request.app.state.cipher, [call.id])
     if receipt is not None:
         state = receipt.state
     elif recording.status == "uploading":
@@ -418,6 +427,7 @@ def _recording_response(request: Request, recording: Recording, call: CallRecord
         deleted_at=recording.deleted_at,
         playback_url=f"/api/admin/v1/recordings/{recording.id}/audio" if available else None,
         download_url=f"/api/admin/v1/recordings/{recording.id}/download" if available else None,
+        **lookup.fields(call, caller),
     )
 
 
@@ -465,8 +475,9 @@ def list_recordings(
             select(CallRecord).where(CallRecord.id.in_({item.call_id for item in recordings})),
         )
     }
+    lookup = load_lookup_context(session, request.app.state.cipher, list(calls))
     return RecordingListResponse(
-        items=[_recording_response(request, item, calls[item.call_id]) for item in recordings],
+        items=[_recording_response(request, item, calls[item.call_id], lookup) for item in recordings],
         page=page,
         page_size=page_size,
         total=int(session.scalar(count_statement) or 0),

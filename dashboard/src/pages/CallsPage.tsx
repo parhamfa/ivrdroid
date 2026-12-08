@@ -1,6 +1,7 @@
 import { Download, Filter, Headphones, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { api } from "../api";
+import { CallerNumber, callerText, viaLine } from "../components/CallerNumber";
 import { Button, EmptyState, ErrorState, Loading, formatDuration } from "../components/ui";
 import { useDateFormatter } from "../displaySettings";
 import { useRemote } from "../hooks";
@@ -43,15 +44,15 @@ export function CallsPage() {
     const needle = search.trim().toLowerCase();
     return (remote.data ?? []).filter((call) => {
       const matchesResult = result === "all" || callOutcome(call) === result;
-      const haystack = [call.caller ?? "", call.caller_masked, call.policy_decision, call.result, callOutcome(call), ...call.menu_path].join(" ").toLowerCase();
+      const haystack = [call.origin_caller ?? "", viaLine(call) ?? "", call.caller ?? "", call.caller_masked, call.policy_decision, call.result, callOutcome(call), ...call.menu_path].join(" ").toLowerCase();
       return matchesResult && audioMatches(call, audioFilter) && (!needle || haystack.includes(needle));
     });
   }, [remote.data, result, search, audioFilter]);
 
   const exportCsv = () => {
     const rows = [
-      ["Started", "Caller", "Policy", "Revision", "Menu path", "Outcome", "Final result", "Duration seconds", "Session audio", "Session audio listened"],
-      ...calls.map((call) => [call.started_at, call.caller ?? "", call.policy_decision, call.revision_id ?? "", call.menu_path.map(traceText).join(" > "), callOutcome(call), call.result, call.duration_seconds, sessionAudioStatus(call), call.session_audit?.recording?.listened_at ?? ""]),
+      ["Started", "Caller", "Policy", "Revision", "Menu path", "Outcome", "Final result", "Duration seconds", "Session audio", "Session audio listened", "Via"],
+      ...calls.map((call) => [call.started_at, call.origin_caller ?? call.caller ?? "", call.policy_decision, call.revision_id ?? "", call.menu_path.map(traceText).join(" > "), callOutcome(call), call.result, call.duration_seconds, sessionAudioStatus(call), call.session_audit?.recording?.listened_at ?? "", call.caller_lookup_status ? call.caller ?? "" : ""]),
     ];
     const blob = new Blob([rows.map((row) => row.map(csvCell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -85,7 +86,7 @@ export function CallsPage() {
           </div>
           {calls.length === 0 ? <EmptyState title="No matching calls">Call metadata appears here after the tablet uploads acknowledged events.</EmptyState> : (
             <div className="table-scroll"><table><thead><tr><th>Time</th><th>Caller</th><th>Policy</th><th>Revision</th><th>Menu path</th><th>Session audio</th><th>Recordings</th><th>Outcome</th><th>Duration</th></tr></thead><tbody>{calls.map((call) => (
-              <tr key={call.id} className="clickable-row" onClick={() => open(call.id)}><td>{formatDate(call.started_at)}</td><td className="caller-number">{call.caller ?? call.caller_masked}</td><td>{call.policy_decision}</td><td>{call.revision_id ?? "Built-in"}</td><td>{call.menu_path.map(traceText).join(" › ") || "—"}</td><td className="session-audio-cell">{sessionAudioStatus(call).includes("Listen") ? <Button variant="secondary" aria-label={`Listen to session from ${call.caller ?? call.caller_masked} at ${formatDate(call.started_at)}`} onClick={(event) => { event.stopPropagation(); open(call.id, true); }}><Headphones size={15} />{sessionAudioStatus(call)}{!call.session_audit?.recording?.listened_at ? <span className="unlistened-dot" title="Unlistened" /> : null}</Button> : <span>{sessionAudioStatus(call)}</span>}</td><td>{call.recording_count ? `${call.recording_count} ready` : call.pending_recording_count ? `${call.pending_recording_count} pending` : "—"}</td><td className="call-outcome-cell">{callOutcome(call)}</td><td>{formatDuration(call.duration_seconds)}</td></tr>
+              <tr key={call.id} className="clickable-row" onClick={() => open(call.id)}><td>{formatDate(call.started_at)}</td><td className="caller-number"><CallerNumber item={call} /></td><td>{call.policy_decision}</td><td>{call.revision_id ?? "Built-in"}</td><td>{call.menu_path.map(traceText).join(" › ") || "—"}</td><td className="session-audio-cell">{sessionAudioStatus(call).includes("Listen") ? <Button variant="secondary" aria-label={`Listen to session from ${callerText(call)} at ${formatDate(call.started_at)}`} onClick={(event) => { event.stopPropagation(); open(call.id, true); }}><Headphones size={15} />{sessionAudioStatus(call)}{!call.session_audit?.recording?.listened_at ? <span className="unlistened-dot" title="Unlistened" /> : null}</Button> : <span>{sessionAudioStatus(call)}</span>}</td><td>{call.recording_count ? `${call.recording_count} ready` : call.pending_recording_count ? `${call.pending_recording_count} pending` : "—"}</td><td className="call-outcome-cell">{callOutcome(call)}</td><td>{formatDuration(call.duration_seconds)}</td></tr>
             ))}</tbody></table></div>
           )}
         </section>

@@ -169,6 +169,25 @@ describe("voicemail inbox", () => {
     expect(await screen.findByRole("dialog", { name: "Voicemail" })).toBeTruthy();
   });
 
+  it("shows the real caller of a forwarded call and keeps it after marking listened", async () => {
+    const forwarded: Recording = { ...message, caller: "+982100000000", origin_caller: "+989120000001", caller_lookup_status: "matched" };
+    vi.mocked(api.recordings).mockResolvedValue({ ...inbox, items: [forwarded] });
+    vi.mocked(api.setRecordingListened).mockResolvedValue({ ...forwarded, listened_at: "2026-08-08T01:00:00Z" });
+    render(<VoicemailPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "+989120000001" }));
+    expect(screen.getByText("via 021-0000-0000")).toBeTruthy();
+    const drawer = within(screen.getByRole("dialog", { name: "Voicemail" }));
+    expect(drawer.getByText("Came through")).toBeTruthy();
+    expect(drawer.getByText("021-0000-0000")).toBeTruthy();
+    expect(drawer.getByLabelText("Voicemail from +989120000001")).toBeTruthy();
+
+    fireEvent.click(drawer.getByRole("button", { name: /Mark listened/ }));
+    expect(await drawer.findByRole("button", { name: /Mark unlistened/ })).toBeTruthy();
+    expect(drawer.getByText("+989120000001")).toBeTruthy();
+    expect(screen.getByText("via 021-0000-0000")).toBeTruthy();
+  });
+
   it("presents a conversation as one logical recording with its masked operator", async () => {
     const conversation: Recording = {
       ...message,

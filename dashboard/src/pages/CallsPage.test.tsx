@@ -141,3 +141,32 @@ it("distinguishes missing details, upload failure and capture timing review", ()
   expect(recordingStatus({ ...recording, status: "uploading", processing_error: "Upload failed" })).toBe("Upload needs attention");
   expect(recordingStatus({ ...recording, status: "failed", processing_state: "needs_attention", processing_error: "Timing mismatch" })).toBe("Recording needs review");
 });
+
+it("shows, finds and exports a forwarded call by its real caller", async () => {
+  const forwarded: CallRecord = { ...call, id: "forwarded", session_audit: null, caller: "+982100000000", caller_masked: "+98-***-0000", origin_caller: "+989120000001", caller_lookup_status: "matched" };
+  const waiting: CallRecord = { ...forwarded, id: "waiting", origin_caller: null, caller_lookup_status: "pending" };
+  vi.mocked(api.calls).mockResolvedValue([forwarded, waiting, { ...call, id: "direct", session_audit: null, caller: "+985100000000" }]);
+  const exported: Blob[] = [];
+  URL.createObjectURL = vi.fn((blob: Blob) => { exported.push(blob); return "blob:calls"; });
+  URL.revokeObjectURL = vi.fn();
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  render(<CallsPage />);
+
+  expect((await screen.findByText("via 021-0000-0000")).closest("td")?.textContent).toBe("+989120000001via 021-0000-0000");
+  expect(screen.getByText("looking up").closest("td")?.textContent).toBe("+982100000000looking up");
+  expect(screen.getByRole("cell", { name: "+985100000000" })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: /Export/ }));
+  const [header, first, second, third] = (await exported[0].text()).split("\n");
+  expect(header.endsWith(',"Via"')).toBe(true);
+  expect(first.split(",")[1]).toBe('"+989120000001"');
+  expect(first.endsWith(',"+982100000000"')).toBe(true);
+  expect(second.split(",")[1]).toBe('"+982100000000"');
+  expect(third.split(",")[1]).toBe('"+985100000000"');
+  expect(third.endsWith(',""')).toBe(true);
+
+  fireEvent.change(screen.getByPlaceholderText("Search calls"), { target: { value: "9120000001" } });
+  await waitFor(() => expect(screen.queryByText("looking up")).toBeNull());
+  expect(screen.getByText("via 021-0000-0000")).toBeTruthy();
+  expect(screen.queryByRole("cell", { name: "+985100000000" })).toBeNull();
+});

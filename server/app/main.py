@@ -131,6 +131,8 @@ from .ntfy import (
 )
 from .ntfy_api import router as ntfy_settings_router
 from .email_api import router as email_settings_router
+from .caller_lookup import LookupContext, load_lookup_context, run_caller_lookup
+from .caller_lookup_api import router as caller_lookup_router
 from .v3_api import router as admin_v3_router
 from .v4_api import router as admin_v4_router
 from .conversation_recording_api import router as conversation_recording_device_router
@@ -207,6 +209,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except Exception:
                 LOGGER.exception("Scheduled ntfy watch failed")
 
+    async def caller_lookup_loop(application: FastAPI) -> None:
+        while True:
+            await asyncio.sleep(60)
+            try:
+                await asyncio.to_thread(run_caller_lookup, application)
+            except Exception:
+                LOGGER.error("Scheduled caller lookup failed")
+
     async def continuous_recording_loop(application: FastAPI) -> None:
         while True:
             await asyncio.sleep(2)
@@ -236,12 +246,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         maintenance = asyncio.create_task(recording_maintenance_loop())
         watch = asyncio.create_task(ntfy_watch_loop(application))
         continuous = asyncio.create_task(continuous_recording_loop(application))
+        lookup = asyncio.create_task(caller_lookup_loop(application))
         try:
             yield
         finally:
             maintenance.cancel()
             watch.cancel()
             continuous.cancel()
+            lookup.cancel()
+            with suppress(asyncio.CancelledError):
+                await lookup
             with suppress(asyncio.CancelledError):
                 await maintenance
             with suppress(asyncio.CancelledError):
@@ -271,6 +285,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ntfy_settings_router)
     app.include_router(email_settings_router)
     app.include_router(display_settings_router)
+    app.include_router(caller_lookup_router)
     app.include_router(recording_device_router)
     app.include_router(conversation_recording_device_router)
     app.include_router(audit_settings_router)
@@ -838,7 +853,14 @@ def revoke_device(
     return _device_document(device)
 
 
-def call_audit_summary(request: Request, call: CallRecord, recording: Recording | None, *, include_events: bool = False) -> dict | None:
+def call_audit_summary(
+    request: Request,
+    call: CallRecord,
+    recording: Recording | None,
+    *,
+    include_events: bool = False,
+    lookup: LookupContext | None = None,
+) -> dict | None:
     from .recording_api import _recording_response
     report = dict((recording.audit_metadata if recording else call.session_audit) or {})
     if not report and recording is None:
@@ -846,7 +868,7 @@ def call_audit_summary(request: Request, call: CallRecord, recording: Recording 
     if not include_events:
         report.pop("events", None)
     if recording is not None:
-        metadata = _recording_response(request, recording, call).model_dump(mode="json")
+        metadata = _recording_response(request, recording, call, lookup).model_dump(mode="json")
         metadata.pop("audit_metadata", None)
         report.update(state=recording.status, recording=metadata)
     return report
@@ -860,17 +882,19 @@ def call_detail(call_id: str, request: Request, _: str = Depends(require_admin),
         raise HTTPException(status_code=404, detail="Call not found")
     caller = request.app.state.cipher.decrypt(call.caller_encrypted) if call.caller_encrypted else None
     recordings = session.scalars(select(Recording).where(Recording.call_id == call.id, Recording.kind != "session_audit")).all()
+    lookup = load_lookup_context(session, request.app.state.cipher, [call.id])
     return {
         "id": call.id, "device_id": call.device_id, "started_at": call.started_at,
-        "caller": caller, "caller_masked": mask_phone(caller), "policy_decision": call.policy_decision,
+        "caller": caller, "caller_masked": mask_phone(caller), **lookup.fields(call, caller),
+        "policy_decision": call.policy_decision,
         "revision_id": call.revision_id, "menu_path": call.menu_path, "result": call.result,
         "duration_seconds": call.duration_seconds,
         "ended_at": call.ended_at,
         "cleanup_status": call.cleanup_status, "events": call.events,
-        "session_audit": call_audit_summary(request, call, session.scalar(select(Recording).where(Recording.call_id == call.id, Recording.kind == "session_audit")), include_events=True),
+        "session_audit": call_audit_summary(request, call, session.scalar(select(Recording).where(Recording.call_id == call.id, Recording.kind == "session_audit")), include_events=True, lookup=lookup),
         "recording_count": sum(r.status == "ready" for r in recordings),
         "pending_recording_count": sum(r.status in {"uploading", "processing"} for r in recordings),
-        "recordings": [_recording_response(request, r, call).model_dump(mode="json") for r in recordings],
+        "recordings": [_recording_response(request, r, call, lookup).model_dump(mode="json") for r in recordings],
     }
 
 
@@ -899,11 +923,13 @@ def list_calls(
         ):
             counts[call_id] = (int(total or 0), int(pending or 0))
     audit_recordings = {r.call_id: r for r in session.scalars(select(Recording).where(Recording.call_id.in_(call_ids), Recording.kind == "session_audit"))}
+    lookup = load_lookup_context(session, request.app.state.cipher, call_ids)
     response: list[CallResponse] = []
     for call in calls:
         caller = None
         if call.caller_encrypted:
             caller = request.app.state.cipher.decrypt(call.caller_encrypted)
+        summary = call_audit_summary(request, call, audit_recordings.get(call.id), lookup=lookup)
         response.append(
             CallResponse(
                 id=call.id,
@@ -919,10 +945,11 @@ def list_calls(
                 ended_at=call.ended_at,
                 cleanup_status=call.cleanup_status,
                 events=call.events or [],
-                session_audit=call_audit_summary(request, call, audit_recordings.get(call.id)),
+                session_audit=summary,
                 recording_count=counts.get(call.id, (0, 0))[0],
                 pending_recording_count=counts.get(call.id, (0, 0))[1],
-                pending_session_audio_count=int((call_audit_summary(request, call, audit_recordings.get(call.id)) or {}).get("state") in {"pending_upload", "uploading", "processing"}),
+                pending_session_audio_count=int((summary or {}).get("state") in {"pending_upload", "uploading", "processing"}),
+                **lookup.fields(call, caller),
             ),
         )
     return response

@@ -6,7 +6,7 @@ import smtplib
 import pytest
 from fastapi.testclient import TestClient
 
-from app import email_notify
+from app import caller_lookup_provider, email_notify
 from app.config import Settings
 from app.main import create_app
 
@@ -30,6 +30,20 @@ def refuse_real_smtp(monkeypatch):
     yield
     # deliver_email swallows delivery errors, so also fail on teardown if a real connection was attempted.
     assert not reached, f"unpatched SMTP connection attempted to {reached}"
+
+
+@pytest.fixture(autouse=True)
+def refuse_real_provider(monkeypatch):
+    reached = []
+
+    def refuse(url, token, body):
+        reached.append(url)
+        raise AssertionError("Patch caller_lookup_provider._post before a test reaches the provider")
+
+    monkeypatch.setattr(caller_lookup_provider, "_post", refuse)
+    yield
+    # The worker swallows its own failures, so also fail on teardown if a real request was attempted.
+    assert not reached, f"unpatched provider request attempted to {reached}"
 
 
 @pytest.fixture()

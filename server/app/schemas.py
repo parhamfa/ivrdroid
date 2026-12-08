@@ -773,6 +773,9 @@ class CallResponse(StrictModel):
     recording_count: int = 0
     pending_recording_count: int = 0
     pending_session_audio_count: int = 0
+    # Set only for a call that came through a virtual line; caller stays what the tablet saw.
+    origin_caller: str | None = None
+    caller_lookup_status: Literal["pending", "matched", "hidden", "not_found", "ambiguous"] | None = None
 
 
 class RecordingCreateRequest(StrictModel):
@@ -909,6 +912,9 @@ class RecordingResponse(StrictModel):
     deleted_at: datetime | None
     playback_url: str | None
     download_url: str | None
+    # Set only for a call that came through a virtual line; caller stays what the tablet saw.
+    origin_caller: str | None = None
+    caller_lookup_status: Literal["pending", "matched", "hidden", "not_found", "ambiguous"] | None = None
 
 
 class RecordingListResponse(StrictModel):
@@ -1016,6 +1022,53 @@ def default_ntfy_events() -> NtfyEvents:
         ivr_session_completed=NtfyCallerEvent(enabled=False, priority="default", include_masked_caller=True),
         stock_dialer_routing=NtfyCallerEvent(enabled=False, priority="low", include_masked_caller=False),
     )
+
+
+class CallerLookupSettingsRequest(StrictModel):
+    enabled: bool
+    lines: list[str] = Field(default_factory=list, max_length=5)
+    token: str | None = Field(default=None, max_length=4096)
+
+    @field_validator("lines")
+    @classmethod
+    def lines_are_full_numbers(cls, value: list[str]) -> list[str]:
+        from .phone import normalize_phone
+
+        lines: list[str] = []
+        for raw in value:
+            line = normalize_phone(raw)
+            if line is None:
+                raise ValueError("Enter each line as a full number with its country or area code")
+            if line not in lines:
+                lines.append(line)
+        return lines
+
+    @field_validator("token")
+    @classmethod
+    def blank_token_is_absent(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
+
+
+class CallerLookupCounts(StrictModel):
+    pending: int = 0
+    matched: int = 0
+    hidden: int = 0
+    not_found: int = 0
+    ambiguous: int = 0
+
+
+class CallerLookupSettingsResponse(StrictModel):
+    enabled: bool
+    lines: list[str]
+    token_configured: bool
+    counts: CallerLookupCounts
+    last_check_at: datetime | None
+    last_check_status: str | None
+    updated_at: datetime
+    updated_by: str
 
 
 class NtfySettingsRequest(StrictModel):

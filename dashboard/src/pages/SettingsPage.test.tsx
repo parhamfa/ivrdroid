@@ -25,6 +25,10 @@ vi.mock("../api", () => ({
     emailSettings: vi.fn(),
     saveEmailSettings: vi.fn(),
     testEmailSettings: vi.fn(),
+    callerLookup: vi.fn(),
+    saveCallerLookup: vi.fn(),
+    testCallerLookup: vi.fn(),
+    retryCallerLookup: vi.fn(),
     devices: vi.fn(),
     revisions: vi.fn(),
     audit: vi.fn(),
@@ -124,6 +128,10 @@ beforeEach(() => {
     updated_by: "owner@example.com",
   }));
   vi.mocked(api.testEmailSettings).mockResolvedValue(structuredClone(configuredEmail));
+  vi.mocked(api.callerLookup).mockResolvedValue({
+    enabled: false, lines: [], token_configured: false, counts: { pending: 0, matched: 0, hidden: 0, not_found: 0, ambiguous: 0 },
+    last_check_at: null, last_check_status: null, updated_at: "2026-08-17T00:00:00Z", updated_by: "owner@example.com",
+  });
   vi.mocked(api.devices).mockResolvedValue([]);
   vi.mocked(api.revisions).mockResolvedValue([]);
   vi.mocked(api.audit).mockResolvedValue([]);

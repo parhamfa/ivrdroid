@@ -118,6 +118,39 @@ link with an opaque recording ID is the shape of voicemail phishing, and Gmail f
 as spam. Recording emails state the call's facts instead and point at the Recordings page. Do not
 add a link back; push notifications keep theirs.
 
+## Caller lookup
+
+Migration `0012_caller_lookup` is additive: it creates the `caller_lookup_settings` singleton and
+the `caller_lookups` sidecar table and changes no existing table. Both hold derived data. An API
+from before 0012 does not know the revision and is expected to refuse the migrated database, so
+prepare the compatible rollback API (the previous source plus this migration file) before
+deploying and prove that it starts, as in "Rollback without data loss". Do not downgrade to remove
+the tables.
+
+- The API container must reach `https://coreapi.daftareshoma.com` on 443. From old-mac this goes
+  out through the `melbi` link like other traffic; the host itself reached it on 2026-12-08.
+  Check from inside the container with a request that carries no token; the provider answers `401`:
+  `docker exec ivrdroid-api-1 python -c "import httpx; print(httpx.post('https://coreapi.daftareshoma.com/api/Customize/CustomerCallSearch', json={}).status_code)"`
+- The token is created in the provider's portal with access to the call report only and saved in
+  Settings → Caller lookup. The portal copies it as `Custom <token>`; the field accepts it with
+  or without that first word. It lives encrypted in the database, not in compose or `.env`, and
+  the dashboard never returns it. `IVRDROID_CALLER_LOOKUP_BASE_URL` exists for tests and previews.
+- A worker runs once a minute. It contacts the provider only while a call that came through a
+  configured line is waiting, at most a few requests per run, and records the outcome as a fixed
+  code in `caller_lookup_settings.last_check_status`. An outage or a rejected token leaves calls
+  waiting; they resolve once the provider answers again.
+- Switching it off in Settings stops all provider traffic. Callers already found stay visible.
+- The provider's report does not name the caller of every call. About half of the calls it
+  forwards come back with the line's own number in place of the caller. Those calls are marked
+  "caller hidden" at once and keep showing the line's number; the server never infers a hidden
+  caller from neighbouring rows. "Retry" in Settings sends hidden, not-found and unclear calls
+  back for another look, which is the way to pick up a report the provider has corrected.
+
+The shape of the provider's rows is read in `server/app/caller_lookup_provider.py` only. What it
+relies on was checked against real rows on 2026-12-08 and is recorded in `docs/VERIFICATION.md`:
+the `Custom` authorization scheme, one row per call with the line in `extension`, UTC times
+without an offset, pages counted from 1, and a `totalCount` that can exceed the rows returned.
+
 ## Previous release procedure (0.9.0)
 
 These steps ran on the macOS host. Its `.env` with `IVRDROID_RELEASE_TAG` no longer exists: on the

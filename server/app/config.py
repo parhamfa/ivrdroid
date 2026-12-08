@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     enrollment_failure_window_seconds: int = 900
     enrollment_max_failures: int = 5
 
+    # The virtual-line provider's call-report API. Tests and previews point this at a stand-in.
+    caller_lookup_base_url: str = "https://coreapi.daftareshoma.com"
+
     @field_validator("public_base_url")
     @classmethod
     def strip_trailing_slash(cls, value: str) -> str:

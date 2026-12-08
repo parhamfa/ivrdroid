@@ -8,6 +8,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { api } from "../api";
+import { CallerNumber } from "../components/CallerNumber";
 import { useRemote } from "../hooks";
 import type { Device } from "../types";
 import { EmptyState, ErrorState, Loading, formatBytes, formatDuration } from "../components/ui";
@@ -89,7 +90,7 @@ export function OverviewPage({ device }: { device: Device | null }) {
                 {calls.map((call) => (
                   <tr key={call.id}>
                     <td>{formatDate(call.started_at)}</td>
-                    <td className="caller-number">{call.caller ?? call.caller_masked}</td>
+                    <td className="caller-number"><CallerNumber item={call} /></td>
                     <td>{call.policy_decision}</td>
                     <td>{call.menu_path.join(" › ") || "—"}</td>
                     <td className={call.result === "Completed" ? "text-success" : ""}>{call.result}</td>

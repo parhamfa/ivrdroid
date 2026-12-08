@@ -177,6 +177,10 @@ export interface CallRecord {
   started_at: string;
   caller: string | null;
   caller_masked: string;
+  /** Who really called, when the call came through a virtual line and its provider named the caller. */
+  origin_caller?: string | null;
+  /** Set only for calls that came through a virtual line; `caller` is then the line's own number. */
+  caller_lookup_status?: "pending" | "matched" | "hidden" | "not_found" | "ambiguous" | null;
   policy_decision: string;
   revision_id: number | null;
   menu_path: string[];
@@ -267,6 +271,10 @@ export interface Recording {
   kind?: "voicemail" | "conversation" | "session_audit";
   caller: string | null;
   caller_masked: string;
+  /** Who really called, when the call came through a virtual line and its provider named the caller. */
+  origin_caller?: string | null;
+  /** Set only for calls that came through a virtual line; `caller` is then the line's own number. */
+  caller_lookup_status?: "pending" | "matched" | "hidden" | "not_found" | "ambiguous" | null;
   operator_masked?: string | null;
   segment_count?: number | null;
   captured_at: string;
@@ -351,6 +359,23 @@ export interface NtfySettings {
   events: NtfyEvents;
   updated_at: string;
   updated_by: string;
+}
+
+export interface CallerLookupSettings {
+  enabled: boolean;
+  lines: string[];
+  token_configured: boolean;
+  counts: { pending: number; matched: number; hidden: number; not_found: number; ambiguous: number };
+  last_check_at: string | null;
+  last_check_status: "ok" | "token_rejected" | "unreachable" | "unexpected" | "incomplete" | null;
+  updated_at: string;
+  updated_by: string;
+}
+
+export interface CallerLookupSettingsRequest {
+  enabled: boolean;
+  lines: string[];
+  token?: string | null;
 }
 
 export type SmtpSecurity = "starttls" | "ssl";

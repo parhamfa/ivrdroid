@@ -8,6 +8,7 @@ import { useRemote } from "../hooks";
 import { RELEASE_VERSION, SOURCE_COMMIT } from "../release";
 import { SessionAuditSettingsCard } from "./SessionAuditSettingsCard";
 import { CallSafetySettingsCard } from "./CallSafetySettingsCard";
+import { CallerLookupSettingsCard } from "./CallerLookupSettingsCard";
 import type { DraftConfiguration, EmailSettings, NtfyEvents, NtfyPriority, NtfySettings, RecordingSettings, Schedule, ScheduleException, SmtpSecurity, WeeklyWindow } from "../types";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -274,6 +275,8 @@ function OperationalSettings() {
       onSave={() => void saveEmail()}
       onTest={() => void testEmail()}
     />
+
+    <CallerLookupSettingsCard />
 
     <section className="surface settings-section"><header><div><h2>Schedules</h2><p>Exceptions override weekly hours. Every unmatched time is closed.</p></div><Button variant="secondary" onClick={addSchedule}><Plus size={17} /> Add schedule</Button></header>
       {draft.schedules.length === 0 ? <div className="settings-empty">No schedules yet. Add one before using a schedule branch in the IVR flow.</div> : draft.schedules.map((schedule, index) => <ScheduleEditor key={schedule.id} schedule={schedule} onChange={(value) => updateSchedule(index, value)} onDelete={() => setDraft({ ...draft, schedules: draft.schedules.filter((_, itemIndex) => itemIndex !== index) })} />)}

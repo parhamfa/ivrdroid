@@ -359,6 +359,42 @@ class EmailSettings(Base):
     updated_by: Mapped[str] = mapped_column(String(320), nullable=False)
 
 
+class CallerLookupSettings(Base):
+    __tablename__ = "caller_lookup_settings"
+    __table_args__ = (CheckConstraint("id = 1", name="caller_lookup_settings_singleton"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # A JSON list of E.164 line numbers. They are phone numbers, so encrypted like every other one.
+    lines_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    token_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A fixed code (ok, token_rejected, unreachable, unexpected, incomplete), never provider text.
+    last_check_status: Mapped[str | None] = mapped_column(String(24))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_by: Mapped[str] = mapped_column(String(320), nullable=False)
+
+
+class CallerLookup(Base):
+    """Who really called, for a call the tablet received from a virtual line. Derived, so droppable."""
+
+    __tablename__ = "caller_lookups"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'matched', 'hidden', 'not_found', 'ambiguous')", name="caller_lookups_status"),
+        Index("ix_caller_lookups_status_next", "status", "next_attempt_at"),
+    )
+
+    call_id: Mapped[str] = mapped_column(ForeignKey("call_records.id"), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    origin_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    provider_call_id: Mapped[str | None] = mapped_column(String(64))
+    matched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
 

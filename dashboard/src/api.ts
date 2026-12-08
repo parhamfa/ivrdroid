@@ -1,6 +1,8 @@
 import type {
   AuditRecord,
   CallRecord,
+  CallerLookupSettings,
+  CallerLookupSettingsRequest,
   SessionAuditSettings,
   CallSafetySettings,
   Device,
@@ -166,6 +168,16 @@ export const api = {
     }),
   testNtfySettings: () =>
     request<NtfySettings>("/api/admin/v1/ntfy-settings/test", { method: "POST" }),
+  callerLookup: () => request<CallerLookupSettings>("/api/admin/v1/caller-lookup"),
+  saveCallerLookup: (body: CallerLookupSettingsRequest) =>
+    request<CallerLookupSettings>("/api/admin/v1/caller-lookup", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  testCallerLookup: () =>
+    request<CallerLookupSettings>("/api/admin/v1/caller-lookup/test", { method: "POST" }),
+  retryCallerLookup: () =>
+    request<CallerLookupSettings>("/api/admin/v1/caller-lookup/retry", { method: "POST" }),
   emailSettings: () => request<EmailSettings>("/api/admin/v1/email-settings"),
   saveEmailSettings: (body: EmailSettingsRequest) =>
     request<EmailSettings>("/api/admin/v1/email-settings", {

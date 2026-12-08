@@ -8,6 +8,10 @@ appliance boundary: it is not a concurrent PBX, queue, extension, transfer, live
 whole-call recorder, transcription service, or arbitrary-webhook system. A bounded
 owner-configured notifier may send a closed catalog of operational alerts to one ntfy topic and,
 per event, to up to five owner email recipients through one authenticated SMTP account.
+An optional caller lookup reads one virtual-line provider's call report over outbound HTTPS, with
+a token the owner supplies, to show who called through a line that forwards to the tablet. It
+receives no webhooks, exposes no new public path, and never changes how a call is routed. The
+provider's report leaves the caller out of some calls; those are shown as hidden, never guessed.
 
 ## Trust boundary
 
@@ -70,6 +74,11 @@ private binder surface.
   credential is stored server-side.
 - Phone numbers and mutable configuration documents are encrypted in PostgreSQL. Proxy and
   application access logs are disabled or redacted rather than receiving caller numbers.
+- Caller lookup keeps its provider token and line numbers encrypted with the data key. The caller
+  the provider names is stored encrypted in `caller_lookups`, beside the call: `call_records` and
+  the ingestion path are never written by it, and Caller Policy still judges the number the tablet
+  saw. Provider responses are reduced to fixed status codes, so no number or token can reach a
+  log line, an audit row or an error message.
 - Prompt uploads are quota-limited, transcoded to 48 kHz stereo PCM16 WAV, content-addressed,
   and referenced by immutable revisions.
 - Recording creation is bound to an acknowledged call, device, V3 revision, block UUID, sequence,

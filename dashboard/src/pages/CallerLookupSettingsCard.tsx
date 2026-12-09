@@ -87,7 +87,7 @@ export function CallerLookupSettingsCard() {
       </div>
       <p className="inspector-note" role="group" aria-label="Caller lookup progress">
         <span>
-          <strong>{data.counts.pending}</strong> looking up · <strong>{data.counts.matched}</strong> matched · <strong>{data.counts.hidden}</strong> hidden · <strong>{data.counts.not_found}</strong> not found · <strong>{data.counts.ambiguous}</strong> unclear.{" "}
+          <strong>{data.counts.pending}</strong> {data.enabled ? "looking up" : "waiting"} · <strong>{data.counts.matched}</strong> matched · <strong>{data.counts.hidden}</strong> hidden · <strong>{data.counts.not_found}</strong> not found · <strong>{data.counts.ambiguous}</strong> unclear.{" "}
           {data.last_check_at && data.last_check_status ? `Last check: ${formatDate(data.last_check_at)} · ${CHECKS[data.last_check_status] ?? data.last_check_status}` : "The server has not asked Daftareshoma yet."}
         </span>
       </p>

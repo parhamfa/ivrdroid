@@ -83,6 +83,16 @@ it("sends unresolved calls back for another try", async () => {
   expect(screen.queryByRole("button", { name: /Retry/ })).toBeNull();
 });
 
+it("says waiting, not looking up, while lookup is off", async () => {
+  vi.mocked(api.callerLookup).mockResolvedValue({ ...running, enabled: false, counts: { pending: 12, matched: 49, hidden: 41, not_found: 4, ambiguous: 2 } });
+  render(<CallerLookupSettingsCard />);
+  const status = await screen.findByRole("group", { name: "Caller lookup progress" });
+  expect(status.textContent).toContain("12 waiting · 49 matched · 41 hidden · 4 not found · 2 unclear");
+  expect(status.textContent).not.toContain("looking up");
+  fireEvent.click(screen.getByRole("checkbox", { name: /Look up the real caller/ }));
+  expect(status.textContent).toContain("12 waiting");
+});
+
 it("tells a rejected token apart from an outage in the status line", async () => {
   vi.mocked(api.callerLookup).mockResolvedValue({ ...running, last_check_status: "token_rejected" });
   render(<CallerLookupSettingsCard />);
